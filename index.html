@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<title>แอปวัดแสงพุ่มลำไย (Camera)</title>
+
+<style>
+body { font-family:sans-serif; text-align:center; background:#eef7ee; }
+
+video, canvas {
+    width:90%;
+    max-width:400px;
+    border-radius:10px;
+    margin-top:10px;
+}
+
+button {
+    padding:10px;
+    margin:5px;
+    border:none;
+    border-radius:8px;
+    background:#2d6a4f;
+    color:white;
+}
+
+.result {
+    text-align:left;
+    margin:20px auto;
+    width:85%;
+    background:white;
+    padding:15px;
+    border-radius:10px;
+}
+</style>
+</head>
+
+<body>
+
+<h2>🌳 แอปวัดแสงพุ่มลำไย (กล้อง)</h2>
+
+2a: <input id="a" type="number"><br>
+F: <input id="F" type="number"><br>
+
+วันที่: <input id="date" type="date"><br>
+เวลา: <input id="time" type="time"><br>
+
+<button onclick="startCamera()">📷 เปิดกล้อง</button>
+<button onclick="captureOutdoor()">☀️ ถ่ายกลางแจ้ง</button>
+<button onclick="captureUnder()">🌳 ถ่ายใต้พุ่ม</button>
+<button onclick="calculate()">📊 คำนวณ</button>
+
+<br>
+
+<video id="video" autoplay playsinline></video>
+<canvas id="canvas"></canvas>
+
+<div class="result" id="out"></div>
+
+<script>
+
+let video=document.getElementById("video");
+let canvas=document.getElementById("canvas");
+let ctx=canvas.getContext("2d");
+
+let I0=null; // outdoor lux
+let I=null;  // under tree lux
+
+// ---------- เปิดกล้อง ----------
+function startCamera(){
+    navigator.mediaDevices.getUserMedia({video:true})
+    .then(stream=>{
+        video.srcObject=stream;
+    })
+    .catch(err=>{
+        alert("เปิดกล้องไม่ได้");
+        console.log(err);
+    });
+}
+
+// ---------- แปลงภาพเป็น lux ----------
+function getLux(){
+    canvas.width=video.videoWidth;
+    canvas.height=video.videoHeight;
+
+    ctx.drawImage(video,0,0);
+
+    let data=ctx.getImageData(0,0,canvas.width,canvas.height).data;
+
+    let sum=0;
+    for(let i=0;i<data.length;i+=4){
+        sum+=(data[i]+data[i+1]+data[i+2])/3;
+    }
+
+    let avg=sum/(data.length/4);
+
+    return avg*200;
+}
+
+// ---------- capture ----------
+function captureOutdoor(){
+    I0=getLux();
+    alert("บันทึกกลางแจ้งแล้ว: "+I0.toFixed(2));
+}
+
+function captureUnder(){
+    I=getLux();
+    alert("บันทึกใต้พุ่มแล้ว: "+I.toFixed(2));
+}
+
+// ---------- solar angle (simplified) ----------
+function getAngle(){
+    return 60; // placeholder (จะอัปเกรด NASA ได้)
+}
+
+// ---------- LPI ----------
+function LPI(a,k,b){
+    let n=80;
+    let dx=(2*a)/n;
+    let sum=0;
+
+    for(let i=0;i<=n;i++){
+        let x=-a+i*dx;
+        sum+=Math.exp(-k*b*Math.sqrt(1-(x*x)/(a*a)));
+    }
+
+    return (1/(2*a))*sum*dx;
+}
+
+// ---------- main ----------
+function calculate(){
+
+    let a=parseFloat(document.getElementById("a").value);
+    let F=parseFloat(document.getElementById("F").value);
+
+    if(!I0||!I){
+        alert("กรุณาถ่ายภาพทั้งสองแบบก่อน");
+        return;
+    }
+
+    let angle=getAngle();
+
+    let b=Math.tan(angle*Math.PI/180)*F;
+    if(b<=0) b=0.1;
+
+    let k=-(Math.log(I/I0))/b;
+
+    let lpi=LPI(a,k,b);
+
+    document.getElementById("out").innerHTML=`
+    <h3>📊 ผลลัพธ์</h3>
+
+    ☀️ Lux กลางแจ้ง: ${I0.toFixed(2)}<br>
+    🌳 Lux ใต้พุ่ม: ${I.toFixed(2)}<br><br>
+
+    🌞 มุมดวงอาทิตย์: ${angle}°<br>
+    🌿 ความสูงต้น: ${b.toFixed(2)} m<br><br>
+
+    📌 K: ${k.toFixed(6)}<br>
+    🌳 LPI: ${lpi.toFixed(6)}<br>
+    `;
+}
+
+</script>
+
+</body>
+</html>
